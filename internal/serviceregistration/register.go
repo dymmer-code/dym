@@ -39,7 +39,13 @@ type Result struct {
 	ServerID string `json:"server_id"`
 	Hostname string `json:"hostname"`
 	Secret   string `json:"secret,omitempty"`
+	// Enabled is false when the user has no right for this server yet: it is registered and has its secret, but it
+	// cannot sync with Dymmer until the user has one. An answer that says nothing is taken as enabled.
+	Enabled *bool `json:"enabled,omitempty"`
 }
+
+// Working says whether Dymmer lets the server sync.
+func (r Result) Working() bool { return r.Enabled == nil || *r.Enabled }
 
 // Register asks Dymmer to register the host and writes the secret that it gives. Nothing is changed in the host unless
 // Dymmer accepts, and the file is checked to be writable before asking, so a secret is never issued that cannot be kept.

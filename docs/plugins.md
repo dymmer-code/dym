@@ -152,6 +152,11 @@ config directory of the user otherwise), mode `0600`, which is where the plugins
 Nothing is written unless Dymmer accepts, and the file is checked to be writable *before* asking, so a secret is never
 issued that cannot be kept. Running the command again proves itself with the secret it has and changes nothing.
 
+**One server of each kind is free** for every user (one mail server, one web server and one builder). Any other one is
+registered all the same, and the command says so, but it **cannot sync with Dymmer until you have a right for it**: the
+rights are bought in Dymmer for a period and are a pool for every kind. If a right ends, the newest extra servers stop
+syncing; when it is renewed they work again. Nothing has to be changed on the host.
+
 The owner sees the servers of the host on its page in Dymmer and can **revoke** the secret there; the server stays
 registered and cannot ask Dymmer anything until a new secret is issued.
 

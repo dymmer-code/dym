@@ -59,6 +59,9 @@ func newServerRegisterCommand(deps Dependencies, kind string) *cobra.Command {
 				return err
 			}
 			fmt.Fprintf(deps.Out, "Registered %s as your %s server (%s). Its secret is in %s.\n", result.Hostname, kind, result.ServerID, secretFile)
+			if !result.Working() {
+				fmt.Fprintf(deps.Out, "\nIt is registered but it is waiting for a right: you have one %s server free and this is another, so it cannot sync with Dymmer until you get a right for it. Nothing else has to be done on this host.\n", kind)
+			}
 			return nil
 		},
 	}

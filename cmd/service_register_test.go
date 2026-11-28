@@ -119,3 +119,25 @@ func TestHostRegisterTakesTheHostnameOfTheHostWhenNoneIsGiven(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestHostRegisterSaysWhenTheServerHasToWaitForARight(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"server_id": "s", "hostname": "m.example.com", "secret": profileSecret, "enabled": enabled})
+		}))
+		l := pluginHome(t)
+
+		out, err := registerCommand(t, Dependencies{Plugins: &l}, "mail", "register", "--server", server.URL, "--state", pairedHost(t), "--hostname", "m.example.com")
+		server.Close()
+
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(out, "waiting for a right"); got == enabled {
+			t.Errorf("enabled %v: the notice is %v\n%s", enabled, got, out)
+		}
+		if _, err := os.Stat(l.SecretFile("mail")); err != nil {
+			t.Errorf("enabled %v: the secret has to be kept either way: %v", enabled, err)
+		}
+	}
+}
