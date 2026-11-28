@@ -149,18 +149,18 @@ const secret = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ" // 43 characters
 func withSecret(t *testing.T, content string, mode os.FileMode) Locations {
 	t.Helper()
 	l, _ := here(t)
-	l.SecretPath = filepath.Join(t.TempDir(), "profile-secret")
-	if err := os.WriteFile(l.SecretPath, []byte(content), mode); err != nil {
+	l.SecretDir = t.TempDir()
+	if err := os.WriteFile(l.SecretFile("mail"), []byte(content), mode); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(l.SecretPath, mode); err != nil {
+	if err := os.Chmod(l.SecretFile("mail"), mode); err != nil {
 		t.Fatal(err)
 	}
 	return l
 }
 
 func TestSecretIsReadOnlyIfItIsWhatIsExpected(t *testing.T) {
-	got, err := withSecret(t, secret+"\n", 0o600).Secret()
+	got, err := withSecret(t, secret+"\n", 0o600).Secret("mail")
 	if err != nil || got != secret {
 		t.Fatalf("got %q, %v", got, err)
 	}
@@ -176,7 +176,7 @@ func TestSecretRefusesAnythingElse(t *testing.T) {
 	}
 	for name, l := range cases {
 		t.Run(name, func(t *testing.T) {
-			got, err := l.Secret()
+			got, err := l.Secret("mail")
 			if err == nil || errors.Is(err, ErrNoSecret) || got != "" {
 				t.Fatalf("it must be refused: %q, %v", got, err)
 			}
@@ -186,22 +186,35 @@ func TestSecretRefusesAnythingElse(t *testing.T) {
 
 func TestSecretIsNotReadThroughALink(t *testing.T) {
 	l := withSecret(t, secret, 0o600)
-	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(l.SecretPath, link); err != nil {
+	real := l.SecretFile("mail") + ".real"
+	if err := os.Rename(l.SecretFile("mail"), real); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, l.SecretFile("mail")); err != nil {
 		t.Skip("no symbolic links here")
 	}
-	l.SecretPath = link
 
-	if _, err := l.Secret(); err == nil || errors.Is(err, ErrNoSecret) {
+	if _, err := l.Secret("mail"); err == nil || errors.Is(err, ErrNoSecret) {
 		t.Fatalf("a substituted credential must not be followed: %v", err)
+	}
+}
+
+func TestEachKindHasItsOwnSecret(t *testing.T) {
+	l := withSecret(t, secret, 0o600)
+
+	if _, err := l.Secret("web"); !errors.Is(err, ErrNoSecret) {
+		t.Fatalf("the secret of the mail server is not the one of the web server: %v", err)
+	}
+	if SecretKinds["mailserver"] != "mail" || SecretKinds["webserver"] != "web" {
+		t.Fatalf("kinds: %v", SecretKinds)
 	}
 }
 
 func TestNoSecretIsNotAnError(t *testing.T) {
 	l, _ := here(t)
-	l.SecretPath = filepath.Join(t.TempDir(), "nope")
+	l.SecretDir = t.TempDir()
 
-	if _, err := l.Secret(); !errors.Is(err, ErrNoSecret) {
+	if _, err := l.Secret("mail"); !errors.Is(err, ErrNoSecret) {
 		t.Fatalf("got %v", err)
 	}
 }

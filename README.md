@@ -17,7 +17,7 @@ go install github.com/dymmer-code/dym@latest
 ## Documentation
 
 - [`dym daemon`](docs/daemon.md): connect a host to Dymmer without SSH, with its [configuration file](docs/daemon-configuration.md) and [how to run it as a service](docs/daemon-service.md)
-- [Plugins](docs/plugins.md): programs called `dym-<name>` that add commands of their own, installed by the owner of the host
+- [Plugins](docs/plugins.md): programs called `dym-<name>` that add commands of their own, installed by the owner of the host; also how a host registers itself as a mail or web server
 - [Extensions](docs/extensions.md): use `dym` as a generic client for any web service that speaks JSON
 
 ## Authentication

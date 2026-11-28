@@ -35,12 +35,15 @@ the code it ends with are the ones of the command that was typed. Its environmen
 
 | Variable | Meaning |
 | --- | --- |
-| `DYMMER_TOKEN` | The **secret of the profile** of the host. The plugin never reads the file and has nothing to store. |
+| `DYMMER_TOKEN` | The **secret of the profile** of the server that the plugin works with. The plugin never reads the file and has nothing to store. |
 | `DYM_PLUGIN` | The name of the plugin. |
 | `DYM_BIN` | The path of the `dym` that ran it, so the plugin can call back (`$DYM_BIN ext ...`). |
 
-The secret of the profile is read from `/usr/local/etc/dym/profile-secret` (root) or `<config dir>/dym/profile-secret`
-(any other user). It is only used if it is a regular file, reached without a link, owned by the user who runs `dym`,
+The secret of the profile is read from `/usr/local/etc/dym/profile-secret-<kind>` (root) or
+`<config dir>/dym/profile-secret-<kind>` (any other user), where the kind is `mail` for the plugin `mailserver` and `web`
+for the plugin `webserver`: each server of a host has **its own secret**, so a host that is both has two, and a plugin is
+given only its own. A plugin that works with no profile is given none. `dym host mail register` and `dym host web
+register` write them (see below). The file is only used if it is a regular file, reached without a link, owned by the user who runs `dym`,
 readable by nobody else (`0600`) and holding a token of 43 characters (`A-Z a-z 0-9 _ -`). A file that is there and does
 not meet that **stops the command before the plugin runs**. Without the file, the plugin runs and a `DYMMER_TOKEN` that
 was already in the environment is left alone.
@@ -124,6 +127,33 @@ owner. It is read again for every order, like the file itself.
 
 `dym daemon --check-config` reads the file **and** the fragments, and fails if one of them cannot be used, saying which and
 why. When an order names an action that does not exist and some fragment was refused, the answer says so.
+
+## Registering this host as a mail server or a web server
+
+Once the daemon is [paired](daemon.md), the owner of the host says from the host that it is a mail server or a web server,
+and Dymmer creates the profile of that server. It is not an administrator's job.
+
+```sh
+dym host mail register --hostname mail.example.com
+dym host web register  --hostname www.example.com
+```
+
+What it needs:
+
+- a **token of the API** with the scope `mail_server:register` or `web_server:register` and **no restrictions** (the
+  scopes are chosen when the token is created in Dymmer). It is the owner's consent: it is used for this and not kept;
+- the host **paired** with `dym auth daemon`, and a request that comes from one of the addresses of its inventory;
+- `--hostname`: the fully qualified name the server answers to (by default, the hostname of the host). One server of each
+  kind for each host, and a name that belongs to another server is refused.
+
+Dymmer creates the server **owned by you** (it can only serve your own domains), gives its **secret once**, and `dym`
+writes it to `profile-secret-mail` or `profile-secret-web` in the secrets directory (`/usr/local/etc/dym` for root, the
+config directory of the user otherwise), mode `0600`, which is where the plugins `mailserver` and `webserver` read it.
+Nothing is written unless Dymmer accepts, and the file is checked to be writable *before* asking, so a secret is never
+issued that cannot be kept. Running the command again proves itself with the secret it has and changes nothing.
+
+The owner sees the servers of the host on its page in Dymmer and can **revoke** the secret there; the server stays
+registered and cannot ask Dymmer anything until a new secret is issued.
 
 ## Writing a plugin
 

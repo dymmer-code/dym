@@ -26,7 +26,7 @@ func pluginHome(t *testing.T) plugin.Locations {
 		UserDir:     libexec,
 		ConfigDir:   filepath.Join(root, "config"),
 		RegistryDir: filepath.Join(root, "registry"),
-		SecretPath:  filepath.Join(root, "profile-secret"),
+		SecretDir:   root,
 		Euid:        os.Geteuid(),
 	}
 }
@@ -79,7 +79,7 @@ func TestRunPluginRunsTheProgramWithItsArguments(t *testing.T) {
 func TestRunPluginGivesTheSecretOfTheProfileAndOnlyThat(t *testing.T) {
 	l := pluginHome(t)
 	installProgram(t, l, "mailserver", 0o755)
-	if err := os.WriteFile(l.SecretPath, []byte(testSecret+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(l.SecretFile("mail"), []byte(testSecret+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var got []ran
@@ -96,10 +96,31 @@ func TestRunPluginGivesTheSecretOfTheProfileAndOnlyThat(t *testing.T) {
 	}
 }
 
+func TestAPluginIsGivenOnlyTheSecretOfItsOwnProfile(t *testing.T) {
+	l := pluginHome(t)
+	installProgram(t, l, "webserver", 0o755)
+	installProgram(t, l, "agent", 0o755)
+	if err := os.WriteFile(l.SecretFile("mail"), []byte(testSecret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var got []ran
+
+	for _, name := range []string{"webserver", "agent"} {
+		if _, err := RunPlugin(spyDeps(l, &got), []string{name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range got {
+		if strings.Contains(strings.Join(r.env, "\n"), testSecret) {
+			t.Fatalf("%s was given the secret of the mail server", filepath.Base(r.path))
+		}
+	}
+}
+
 func TestRunPluginStopsBeforeRunningWhenTheSecretIsNotSafe(t *testing.T) {
 	l := pluginHome(t)
 	installProgram(t, l, "mailserver", 0o755)
-	if err := os.WriteFile(l.SecretPath, []byte(testSecret), 0o644); err != nil {
+	if err := os.WriteFile(l.SecretFile("mail"), []byte(testSecret), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var got []ran

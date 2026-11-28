@@ -14,16 +14,17 @@ var ErrNoSecret = errors.New("no secret of the profile")
 
 var secretPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 
-// Secret reads the secret of the profile of this host. It is the credential of the host with Dymmer, so the file is
-// only used if it is exactly what is expected: a regular file that is not reached through a link, owned by who runs dym,
+// Secret reads the secret of the profile of one kind (`mail` or `web`) of this host. It is the credential of the server
+// with Dymmer, so the file is only used if it is exactly what is expected: a regular file that is not reached through a link, owned by who runs dym,
 // that nobody else can read, with a token of the expected form. Anything else is an error and nothing is sent.
-func (l Locations) Secret() (string, error) {
-	file, err := openNoFollow(l.SecretPath)
+func (l Locations) Secret(kind string) (string, error) {
+	path := l.SecretFile(kind)
+	file, err := openNoFollow(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", ErrNoSecret
 	}
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", l.SecretPath, err)
+		return "", fmt.Errorf("%s: %w", path, err)
 	}
 	defer file.Close()
 
@@ -32,13 +33,13 @@ func (l Locations) Secret() (string, error) {
 		return "", err
 	}
 	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s: it is not a regular file", l.SecretPath)
+		return "", fmt.Errorf("%s: it is not a regular file", path)
 	}
 	if err := l.checkSecretOwner(info); err != nil {
-		return "", fmt.Errorf("%s: %w", l.SecretPath, err)
+		return "", fmt.Errorf("%s: %w", path, err)
 	}
 	if info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("%s: it can be read by others (mode %o); it has to be 0600", l.SecretPath, info.Mode().Perm())
+		return "", fmt.Errorf("%s: it can be read by others (mode %o); it has to be 0600", path, info.Mode().Perm())
 	}
 
 	data, err := io.ReadAll(io.LimitReader(file, 128))
@@ -47,7 +48,7 @@ func (l Locations) Secret() (string, error) {
 	}
 	secret := strings.TrimSpace(string(data))
 	if !secretPattern.MatchString(secret) {
-		return "", fmt.Errorf("%s: it does not have the form of a secret", l.SecretPath)
+		return "", fmt.Errorf("%s: it does not have the form of a secret", path)
 	}
 	return secret, nil
 }

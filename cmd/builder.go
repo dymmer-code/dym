@@ -46,5 +46,6 @@ func newHostCommand(deps Dependencies) *cobra.Command {
 	register.MarkFlagRequired("config")
 	builder.AddCommand(register)
 	host.AddCommand(builder)
+	host.AddCommand(newServerRegisterCommand(deps, "mail"), newServerRegisterCommand(deps, "web"))
 	return host
 }

@@ -34,7 +34,17 @@ type Plugin struct {
 	Dir  string
 }
 
-// Locations are where plugins live and where the secret of the profile is.
+// SecretKinds says which profile each plugin works with: `mailserver` with the mail server of the host and `webserver`
+// with its web server. A plugin that is not here has no profile and is given no secret. Each kind has its own secret,
+// so that a host that is both has two, and the plugin of one never sees the other's.
+var SecretKinds = map[string]string{"mailserver": "mail", "webserver": "web"}
+
+// SecretFile is the file with the secret of the profile of one kind (`mail` or `web`) of this host.
+func (l Locations) SecretFile(kind string) string {
+	return filepath.Join(l.SecretDir, "profile-secret-"+kind)
+}
+
+// Locations are where plugins live and where the secrets of the profiles are.
 type Locations struct {
 	// Dirs are searched in order. For root it is only SystemDir; for any other user, their own directory and then
 	// SystemDir (whose owner is root, so it is as safe as it is for root).
@@ -47,8 +57,8 @@ type Locations struct {
 	RegistryDir string
 	// SudoersDir is where the line of sudoers of a plugin goes; empty when this user cannot write there.
 	SudoersDir string
-	// SecretPath is the file with the secret of the profile of this host.
-	SecretPath string
+	// SecretDir is where the secrets of the profiles of this host are, one file for each kind of server.
+	SecretDir string
 	// Euid is who runs dym.
 	Euid int
 }
@@ -62,7 +72,7 @@ func DefaultLocations() Locations {
 			ConfigDir:   "/etc/dym",
 			RegistryDir: "/var/lib/dym/plugins",
 			SudoersDir:  "/etc/sudoers.d",
-			SecretPath:  "/usr/local/etc/dym/profile-secret",
+			SecretDir:   "/usr/local/etc/dym",
 			Euid:        euid,
 		}
 	}
@@ -80,7 +90,7 @@ func DefaultLocations() Locations {
 		UserDir:     userDir,
 		ConfigDir:   filepath.Join(config, "dym"),
 		RegistryDir: filepath.Join(data, "dym", "plugins"),
-		SecretPath:  filepath.Join(config, "dym", "profile-secret"),
+		SecretDir:   filepath.Join(config, "dym"),
 		Euid:        euid,
 	}
 	if userDir != "" {

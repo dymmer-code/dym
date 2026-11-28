@@ -64,9 +64,14 @@ func RunPlugin(deps Dependencies, args []string) (bool, error) {
 		return true, fmt.Errorf("refusing to run the plugin %s: %w", args[0], err)
 	}
 
-	secret, err := locations.Secret()
-	if err != nil && !errors.Is(err, plugin.ErrNoSecret) {
-		return true, fmt.Errorf("the secret of the profile cannot be used, no plugin was run: %w", err)
+	// Only a plugin that works with a profile is given a secret, and only that profile's.
+	secret := ""
+	if kind, ok := plugin.SecretKinds[found.Name]; ok {
+		var err error
+		secret, err = locations.Secret(kind)
+		if err != nil && !errors.Is(err, plugin.ErrNoSecret) {
+			return true, fmt.Errorf("the secret of the profile cannot be used, no plugin was run: %w", err)
+		}
 	}
 	self, _ := os.Executable()
 	run := deps.ExecPlugin
