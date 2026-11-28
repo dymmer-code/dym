@@ -147,8 +147,15 @@ func newDaemonCommand(deps Dependencies) *cobra.Command {
 				}
 			}
 			if flags.checkConfig {
-				if _, err := daemon.LoadConfig(configPath); err != nil {
+				config, err := daemon.LoadAll(configPath)
+				if err != nil {
 					return err
+				}
+				if len(config.Rejected) > 0 {
+					for _, r := range config.Rejected {
+						fmt.Fprintf(cmd.ErrOrStderr(), "%s was not used: %s\n", r.File, r.Reason)
+					}
+					return fmt.Errorf("%d of the files in %s cannot be used", len(config.Rejected), daemon.FragmentDir(configPath))
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s is valid\n", configPath)
 				return nil

@@ -23,7 +23,7 @@ func actionOperation(env OpEnv, args []string) Result {
 	}
 	action, declared := config.Actions[name]
 	if !declared {
-		return fail("The configuration of this host has no action called " + name + ".")
+		return fail("The configuration of this host has no action called " + name + "." + config.rejectedHint())
 	}
 	timeout, err := action.Duration()
 	if err != nil {

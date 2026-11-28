@@ -160,3 +160,39 @@ func TestDaemonChecksTheConfigurationWithoutConnecting(t *testing.T) {
 		t.Error("checking the configuration connected the daemon")
 	}
 }
+
+func TestCheckConfigSaysWhichFragmentsOfDaemonDWereNotUsed(t *testing.T) {
+	dir := t.TempDir()
+	config := filepath.Join(dir, "daemon.yaml")
+	if err := os.WriteFile(config, []byte("services:\n  systemctl: [nginx]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "daemon.d"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "daemon.d", "good.yaml"), []byte("logs:\n  units: [postfix]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut := new(bytes.Buffer), new(bytes.Buffer)
+	command := NewRootCommand(Dependencies{Out: out, Err: errOut})
+	command.SetArgs([]string{"daemon", "--check-config", "--config", config})
+	if err := command.Execute(); err != nil || !strings.Contains(out.String(), "is valid") {
+		t.Fatalf("a good tree is valid: %v %q", err, out.String())
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "daemon.d", "typo.yaml"), []byte("servises: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errOut.Reset()
+	command = NewRootCommand(Dependencies{Out: out, Err: errOut})
+	command.SetArgs([]string{"daemon", "--check-config", "--config", config})
+	err := command.Execute()
+
+	if err == nil || !strings.Contains(err.Error(), "cannot be used") {
+		t.Fatalf("a fragment that is refused has to fail the check: %v", err)
+	}
+	if !strings.Contains(errOut.String(), "typo.yaml was not used") || strings.Contains(errOut.String(), "good.yaml") {
+		t.Fatalf("it has to say which one and why:\n%s", errOut.String())
+	}
+}

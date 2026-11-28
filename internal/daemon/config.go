@@ -40,6 +40,9 @@ type Config struct {
 	Compose   []ComposeProject        `yaml:"compose"`
 	Actions   map[string]ActionConfig `yaml:"actions"`
 	Logs      LogsConfig              `yaml:"logs"`
+
+	// Rejected are the files of daemon.d that were not used, and why (see LoadAll). It is never read from a file.
+	Rejected []Rejected `yaml:"-"`
 }
 
 // ComposeProject is a docker compose project, and the services of it that Dymmer may handle.
@@ -108,7 +111,11 @@ func LoadConfig(path string) (Config, error) {
 }
 
 // Validate checks every entry. The first thing wrong is reported.
-func (c Config) Validate() error {
+func (c Config) Validate() error { return c.validate(true) }
+
+// validate is Validate; a fragment of daemon.d does not carry the privilege of the owner, so for it an action that is
+// privileged is checked against the privilege of the whole configuration afterwards (needPrivilege false).
+func (c Config) validate(needPrivilege bool) error {
 	seenMemory := map[string]bool{}
 	for _, target := range c.Memory {
 		if err := target.validate(); err != nil {
@@ -153,7 +160,7 @@ func (c Config) Validate() error {
 		if _, err := a.Duration(); err != nil {
 			return fmt.Errorf("actions.%s: timeout: %w", name, err)
 		}
-		if a.Privileged && len(c.Privilege) == 0 {
+		if needPrivilege && a.Privileged && len(c.Privilege) == 0 {
 			return fmt.Errorf("actions.%s: it is privileged, and the file has no privilege", name)
 		}
 	}

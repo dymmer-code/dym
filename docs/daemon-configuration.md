@@ -69,6 +69,14 @@ A service, container, process, unit or action name is made of **letters, digits 
 characters, and **never starts with a dash**. Anything else is refused before anything runs. So a name can never be read
 as an option of the program it is given to (`--now`, `-f`), or carry a space, a `;` or a `$(…)`.
 
+## Fragments of plugins: `daemon.d`
+
+A plugin of `dym` leaves what it needs in `daemon.d`, next to this file (`/etc/dym/daemon.d/<name>.yaml` for root): one
+file for each plugin, with the same keys as this one. The daemon joins them with this file and reads them again for every
+order. They cannot set `privilege`; a fragment with a mistake, or that declares an action, Compose project or memory target
+that this file or another fragment already declares, is **not used** (the others are), and `dym daemon --check-config`
+says which and why. The rules and the reasons are in [Plugins of `dym`](plugins.md#fragments-of-the-daemon-daemond).
+
 ## `privilege`
 
 A list of words that is put **in front of** every command that changes something: starting, stopping, restarting or

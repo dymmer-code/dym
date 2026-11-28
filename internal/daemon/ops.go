@@ -54,7 +54,7 @@ func HostOpEnv(goos, configPath string) OpEnv {
 		StatsSystem: HostStatsSystem(goos),
 		Exec:        HostExec,
 		Stream:      HostStream,
-		Config:      func() (Config, error) { return LoadConfig(configPath) },
+		Config:      func() (Config, error) { return LoadAll(configPath) },
 	}
 }
 
