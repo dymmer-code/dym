@@ -17,6 +17,7 @@ go install github.com/dymmer-code/dym@latest
 ## Documentation
 
 - [`dym daemon`](docs/daemon.md): connect a host to Dymmer without SSH, with its [configuration file](docs/daemon-configuration.md) and [how to run it as a service](docs/daemon-service.md)
+- [Plugins](docs/plugins.md): programs called `dym-<name>` that add commands of their own, installed by the owner of the host
 - [Extensions](docs/extensions.md): use `dym` as a generic client for any web service that speaks JSON
 
 ## Authentication
@@ -136,6 +137,7 @@ named actions and reading or following logs. It runs as **whoever starts it**: u
 - [`dym daemon`: what it does, quick start, every option](docs/daemon.md)
 - [The configuration file](docs/daemon-configuration.md): services, Docker Compose projects, actions, logs and `sudo`
 - [Running it as a service](docs/daemon-service.md): which user, systemd, FreeBSD, and how to do it as a normal user without root
+- [Plugins of `dym`](docs/plugins.md): where they live, what they receive, `dym plugin install`, and the `daemon.d` fragments
 
 ### `dym ext`
 

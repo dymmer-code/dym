@@ -9,6 +9,7 @@ import (
 	"github.com/dymmer-code/dym/internal/confirm"
 	"github.com/dymmer-code/dym/internal/credentials"
 	"github.com/dymmer-code/dym/internal/daemon"
+	"github.com/dymmer-code/dym/internal/plugin"
 	"github.com/dymmer-code/dym/internal/version"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -48,6 +49,13 @@ type Dependencies struct {
 	Pair      PairFunc
 	RunDaemon RunDaemonFunc
 	Inventory func() daemon.Inventory
+
+	// Plugins are where plugins are looked for and installed, and the others are what runs them and checks sudoers.
+	// Nil in production (the real ones); tests give their own so that nothing outside a scratch directory is touched.
+	Plugins    *plugin.Locations
+	ExecPlugin func(path string, argv, env []string) error
+	Visudo     func(path string) error
+	Environ    func() []string
 }
 
 func NewRootCommand(deps Dependencies) *cobra.Command {
@@ -88,6 +96,7 @@ func NewRootCommand(deps Dependencies) *cobra.Command {
 	cmd.AddCommand(newDaemonCommand(deps))
 	cmd.AddCommand(newAppCommand())
 	cmd.AddCommand(newHostCommand(deps))
+	cmd.AddCommand(newPluginCommand(deps))
 	return cmd
 }
 
