@@ -152,3 +152,51 @@ func TestPayloadHasOnlyWhatIsKnownAndTheNamesDymmerStores(t *testing.T) {
 		t.Error("an empty inventory has an empty payload")
 	}
 }
+
+func TestFullNameIsTheNameWithItsDomainAndFallsBackToTheShortOne(t *testing.T) {
+	canonical := func(answer string, err error) System {
+		return System{Canonical: func(string) (string, error) { return answer, err }}
+	}
+
+	cases := []struct {
+		name  string
+		sys   System
+		short string
+		want  string
+	}{
+		{"it already has a domain", canonical("other.example.", nil), "willow01.altenwald.com", "willow01.altenwald.com"},
+		{"the canonical name of a short one, without the final dot", canonical("willow01.altenwald.com.", nil), "willow01", "willow01.altenwald.com"},
+		{"in lower case", canonical("Willow01.Altenwald.COM.", nil), "Willow01", "willow01.altenwald.com"},
+		{"the system cannot say", canonical("", errors.New("no such host")), "web", "web"},
+		{"the canonical name has no domain", canonical("web.", nil), "web", "web"},
+		{"the canonical name is of another machine", canonical("db.example.org.", nil), "web", "web"},
+		{"a name that starts with a dot is not one", canonical(".example.org.", nil), "web", "web"},
+		{"without a way to ask, the system name stays", System{}, "web", "web"},
+		{"an empty name stays empty", canonical("x.example.", nil), "", ""},
+		{"spaces are trimmed", canonical("web.example.org.", nil), " web \n", "web.example.org"},
+	}
+	for _, c := range cases {
+		if got := FullName(c.sys, c.short); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestCollectPublishesTheFullNameOfTheHost(t *testing.T) {
+	sys := System{
+		GOOS:      "freebsd",
+		NumCPU:    2,
+		Hostname:  func() (string, error) { return "willow01", nil },
+		Canonical: func(string) (string, error) { return "willow01.altenwald.com.", nil },
+		Addrs:     func() ([]net.Addr, error) { return nil, nil },
+		Sysctl:    func(string) (string, error) { return "", errors.New("n/a") },
+	}
+	if got := Collect(sys).Hostname; got != "willow01.altenwald.com" {
+		t.Errorf("got %q", got)
+	}
+
+	sys.Canonical = nil
+	if got := Collect(sys).Hostname; got != "willow01" {
+		t.Errorf("without a way to ask, got %q", got)
+	}
+}

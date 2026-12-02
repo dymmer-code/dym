@@ -2,12 +2,14 @@ package daemon
 
 import (
 	"bufio"
+	"context"
 	"net"
 	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Inventory is what the daemon tells Dymmer about its host. The names are the ones Dymmer stores.
@@ -44,9 +46,12 @@ type System struct {
 	GOOS, GOARCH string
 	NumCPU       int
 	Hostname     func() (string, error)
-	Addrs        func() ([]net.Addr, error)
-	ReadFile     func(path string) ([]byte, error)
-	Sysctl       func(name string) (string, error)
+	// Canonical gives the full name (the one `hostname -f` prints) of a host known by its short name. Without it the
+	// name is published as the system says it.
+	Canonical func(host string) (string, error)
+	Addrs     func() ([]net.Addr, error)
+	ReadFile  func(path string) ([]byte, error)
+	Sysctl    func(name string) (string, error)
 }
 
 // HostSystem is the machine the daemon runs on.
@@ -56,6 +61,11 @@ func HostSystem() System {
 		GOARCH:   runtime.GOARCH,
 		NumCPU:   runtime.NumCPU(),
 		Hostname: os.Hostname,
+		Canonical: func(host string) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			return net.DefaultResolver.LookupCNAME(ctx, host)
+		},
 		Addrs:    net.InterfaceAddrs,
 		ReadFile: os.ReadFile,
 		Sysctl: func(name string) (string, error) {
@@ -65,10 +75,28 @@ func HostSystem() System {
 	}
 }
 
+// FullName is the name of the host with its domain, as `hostname -f` prints it: Dymmer names a new host after it, and
+// two machines of different domains can both be called `web` or `db`. A name that already has a dot is kept. A short one
+// is asked for its canonical name (the hosts file or the DNS, in two seconds at most); if that is not a name with a
+// domain, the short name stays as it was. It never gives an empty name when there was one.
+func FullName(sys System, short string) string {
+	short = strings.TrimSpace(short)
+	if short == "" || strings.Contains(short, ".") || sys.Canonical == nil {
+		return strings.TrimSuffix(short, ".")
+	}
+	full, err := sys.Canonical(short)
+	full = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(full), "."))
+	if err != nil || !strings.Contains(full, ".") || strings.HasPrefix(full, ".") || !strings.HasPrefix(full, strings.ToLower(short)+".") {
+		return short
+	}
+	return full
+}
+
 // Collect reads the inventory. A piece that cannot be read is left out: the daemon is useful with what it has.
 func Collect(sys System) Inventory {
 	inv := Inventory{CPUCores: sys.NumCPU}
 	inv.Hostname, _ = sys.Hostname()
+	inv.Hostname = FullName(sys, inv.Hostname)
 	inv.IPAddresses = Addresses(sys)
 
 	switch sys.GOOS {
