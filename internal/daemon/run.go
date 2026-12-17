@@ -135,8 +135,17 @@ func connectOnce(ctx context.Context, o RunOptions, state State) error {
 	defer conn.Close()
 
 	sent := o.Collect()
-	// It tells Dymmer which operations it answers, so that Dymmer asks only for those.
+	env := HostOpEnv(currentGOOS, o.ConfigPath)
+	if o.Operations != nil {
+		env = *o.Operations
+	}
+	// It tells Dymmer which operations it answers, so that Dymmer asks only for those, and the names of the actions
+	// that the owner declared, so that Dymmer offers those and no other.
 	hello := map[string]any{"inventory": sent.Payload(), "operations": OperationNames()}
+	sentActions, actionsKnown := declaredActions(env)
+	if actionsKnown {
+		hello["actions"] = sentActions
+	}
 	hello["metric_windows"] = o.metricWindows != nil
 	joined, err := conn.Join(ctx, "daemon:host", hello)
 	if err != nil {
@@ -198,6 +207,13 @@ func connectOnce(ctx context.Context, o RunOptions, state State) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
+			if names, ok := declaredActions(env); ok && (!actionsKnown || !reflect.DeepEqual(names, sentActions)) {
+				if _, err := conn.Push(ctx, "daemon:host", "actions", map[string]any{"names": names}); err != nil {
+					o.Logger.Warn("cannot send the actions", "error", err)
+				} else {
+					sentActions, actionsKnown = names, true
+				}
+			}
 			current := o.Collect()
 			if reflect.DeepEqual(current, sent) {
 				continue
@@ -209,6 +225,16 @@ func connectOnce(ctx context.Context, o RunOptions, state State) error {
 			sent = current
 		}
 	}
+}
+
+// declaredActions are the names of the actions that the owner declared, in the configuration file and in the fragments
+// of the plugins. A configuration that cannot be read says nothing (false): Dymmer keeps what it had.
+func declaredActions(env OpEnv) ([]string, bool) {
+	config, err := env.config()
+	if err != nil {
+		return nil, false
+	}
+	return config.ActionNames(), true
 }
 
 func sleep(ctx context.Context, d time.Duration) {

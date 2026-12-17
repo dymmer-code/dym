@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -287,6 +288,39 @@ func TestRunTellsDymmerWhichOperationsItAnswers(t *testing.T) {
 	names, _ := f.Joins()[0].Payload["operations"].([]any)
 	if len(names) != len(OperationNames()) || names[0] != OperationNames()[0] {
 		t.Errorf("the join said %v", names)
+	}
+}
+
+func TestRunTellsDymmerTheNamesOfTheActionsTheOwnerDeclared(t *testing.T) {
+	f := newFakeServer(t)
+	env := OpEnv{StatsSystem: linuxOps(), Config: func() (Config, error) {
+		return Config{Actions: map[string]ActionConfig{"restart-app": {}, "backup": {}}}, nil
+	}}
+	runFor(t, RunOptions{
+		URL: f.URL(), StatePath: pairedState(t), Operations: &env,
+		Collect:      func() Inventory { return Inventory{Hostname: "rowan"} },
+		CollectStats: func() (Stats, bool) { return Stats{}, false },
+	})
+	eventually(t, "the join", func() bool { return len(f.Joins()) == 1 })
+
+	names, _ := f.Joins()[0].Payload["actions"].([]any)
+	if len(names) != 2 || names[0] != "backup" || names[1] != "restart-app" {
+		t.Errorf("the join said %v", names)
+	}
+}
+
+func TestRunSaysNothingOfTheActionsWhenTheConfigurationCannotBeRead(t *testing.T) {
+	f := newFakeServer(t)
+	env := OpEnv{StatsSystem: linuxOps(), Config: func() (Config, error) { return Config{}, errors.New("broken") }}
+	runFor(t, RunOptions{
+		URL: f.URL(), StatePath: pairedState(t), Operations: &env,
+		Collect:      func() Inventory { return Inventory{Hostname: "rowan"} },
+		CollectStats: func() (Stats, bool) { return Stats{}, false },
+	})
+	eventually(t, "the join", func() bool { return len(f.Joins()) == 1 })
+
+	if _, said := f.Joins()[0].Payload["actions"]; said {
+		t.Errorf("the join said %v", f.Joins()[0].Payload["actions"])
 	}
 }
 
