@@ -324,6 +324,60 @@ func TestRunSaysNothingOfTheActionsWhenTheConfigurationCannotBeRead(t *testing.T
 	}
 }
 
+func TestRunTellsDymmerTheLogsTheOwnerAllowsToRead(t *testing.T) {
+	f := newFakeServer(t)
+	env := OpEnv{StatsSystem: linuxOps(), Config: func() (Config, error) {
+		return Config{Logs: LogsConfig{Files: []string{"/var/log/nginx/error.log", "/var/log/nginx/access.log"}, Units: []string{"nginx"}}}, nil
+	}}
+	runFor(t, RunOptions{
+		URL: f.URL(), StatePath: pairedState(t), Operations: &env,
+		Collect:      func() Inventory { return Inventory{Hostname: "rowan"} },
+		CollectStats: func() (Stats, bool) { return Stats{}, false },
+	})
+	eventually(t, "the join", func() bool { return len(f.Joins()) == 1 })
+
+	logs, _ := f.Joins()[0].Payload["logs"].(map[string]any)
+	files, _ := logs["files"].([]any)
+	units, _ := logs["units"].([]any)
+	if len(files) != 2 || files[0] != "/var/log/nginx/access.log" || files[1] != "/var/log/nginx/error.log" {
+		t.Errorf("the join said the files %v", files)
+	}
+	if len(units) != 1 || units[0] != "nginx" {
+		t.Errorf("the join said the units %v", units)
+	}
+}
+
+func TestRunSaysAnEmptyListOfLogsWhenTheOwnerAllowsNone(t *testing.T) {
+	f := newFakeServer(t)
+	env := OpEnv{StatsSystem: linuxOps(), Config: func() (Config, error) { return Config{}, nil }}
+	runFor(t, RunOptions{
+		URL: f.URL(), StatePath: pairedState(t), Operations: &env,
+		Collect:      func() Inventory { return Inventory{Hostname: "rowan"} },
+		CollectStats: func() (Stats, bool) { return Stats{}, false },
+	})
+	eventually(t, "the join", func() bool { return len(f.Joins()) == 1 })
+
+	logs, said := f.Joins()[0].Payload["logs"].(map[string]any)
+	if !said || len(logs["files"].([]any)) != 0 || len(logs["units"].([]any)) != 0 {
+		t.Errorf("the join said %v", f.Joins()[0].Payload["logs"])
+	}
+}
+
+func TestRunSaysNothingOfTheLogsWhenTheConfigurationCannotBeRead(t *testing.T) {
+	f := newFakeServer(t)
+	env := OpEnv{StatsSystem: linuxOps(), Config: func() (Config, error) { return Config{}, errors.New("broken") }}
+	runFor(t, RunOptions{
+		URL: f.URL(), StatePath: pairedState(t), Operations: &env,
+		Collect:      func() Inventory { return Inventory{Hostname: "rowan"} },
+		CollectStats: func() (Stats, bool) { return Stats{}, false },
+	})
+	eventually(t, "the join", func() bool { return len(f.Joins()) == 1 })
+
+	if _, said := f.Joins()[0].Payload["logs"]; said {
+		t.Errorf("the join said %v", f.Joins()[0].Payload["logs"])
+	}
+}
+
 func TestRunAnswersAnOrderWithTheResultOfThatOperation(t *testing.T) {
 	f, got := runWithOperations(t, linuxOps())
 

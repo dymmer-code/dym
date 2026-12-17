@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"reflect"
 	"runtime"
+	"sort"
 	"time"
 )
 
@@ -146,6 +147,10 @@ func connectOnce(ctx context.Context, o RunOptions, state State) error {
 	if actionsKnown {
 		hello["actions"] = sentActions
 	}
+	sentLogs, logsKnown := declaredLogs(env)
+	if logsKnown {
+		hello["logs"] = sentLogs.payload()
+	}
 	hello["metric_windows"] = o.metricWindows != nil
 	joined, err := conn.Join(ctx, "daemon:host", hello)
 	if err != nil {
@@ -214,6 +219,13 @@ func connectOnce(ctx context.Context, o RunOptions, state State) error {
 					sentActions, actionsKnown = names, true
 				}
 			}
+			if logs, ok := declaredLogs(env); ok && (!logsKnown || !reflect.DeepEqual(logs, sentLogs)) {
+				if _, err := conn.Push(ctx, "daemon:host", "logs", logs.payload()); err != nil {
+					o.Logger.Warn("cannot send the logs", "error", err)
+				} else {
+					sentLogs, logsKnown = logs, true
+				}
+			}
 			current := o.Collect()
 			if reflect.DeepEqual(current, sent) {
 				continue
@@ -235,6 +247,28 @@ func declaredActions(env OpEnv) ([]string, bool) {
 		return nil, false
 	}
 	return config.ActionNames(), true
+}
+
+// declaredLogs are the files and the units whose lines the owner allows Dymmer to read, in the configuration file and in
+// the fragments of the plugins, sorted so that the same configuration is always the same list. A configuration that
+// cannot be read says nothing (false): Dymmer keeps what it had.
+func declaredLogs(env OpEnv) (LogsConfig, bool) {
+	config, err := env.config()
+	if err != nil {
+		return LogsConfig{}, false
+	}
+	return LogsConfig{Files: sortedCopy(config.Logs.Files), Units: sortedCopy(config.Logs.Units)}, true
+}
+
+func sortedCopy(names []string) []string {
+	out := append([]string{}, names...)
+	sort.Strings(out)
+	return out
+}
+
+// payload is what Dymmer is told: always both lists, even when one is empty.
+func (l LogsConfig) payload() map[string]any {
+	return map[string]any{"files": sortedCopy(l.Files), "units": sortedCopy(l.Units)}
 }
 
 func sleep(ctx context.Context, d time.Duration) {
